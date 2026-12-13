@@ -234,6 +234,14 @@ npx @tensorpass/aiconnect site-key shop.example
 
 The Web Components take it as `data-site-key` on their script tag or `site-key` on the element, and the WordPress plugin as its TensorPass site key setting, under Settings, AI Connect. Coding agents get the key from TensorPass's account MCP server at https://plan.tensorpass.app/mcp.
 
+A developer who builds the integration for a client's site writes their own `devId`, the Solana or Bitcoin address their payouts go to. With it, the site earns 2.5 percent of each plan payment of a subscriber it brought, for 2 years from that subscriber's first payment, and the developer 2.5 percent for as long as the site sends that `devId`. Without it, the site earns 5 percent for 12 months. The developer reads what the address earned at https://plan.tensorpass.app/developers:
+
+```ts
+const client = new AiConnect({ siteKey, devId: 'CkGjwUJL7S9F2FYyvFnh1ShgznwmoafdqD2BXZMzNnca' });
+```
+
+The Web Components take it as `dev-id` on the element or `data-dev-id` on their script tag, the WordPress plugin as its Developer ID setting, and the Shopify app embed as its Developer ID setting.
+
 Each sign in opens in a popup from the visitor's click, with PKCE and a checked state, and comes back to the site's return page. Give the client a page that does nothing else, so the popup never loads the whole site:
 
 ```ts

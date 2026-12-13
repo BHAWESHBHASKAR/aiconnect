@@ -248,3 +248,19 @@ test('a TensorPass account without a plan reads the plans and the billing page w
   await assert.rejects(access.billingPage('gold'), { status: 400, code: 'provider_refused' });
   assert.ok(gateway.calls.every((call) => call.headers.get('authorization') === 'Bearer tpp-1'));
 });
+
+test('a developer\'s devId goes with the sign in and in a header on every call to the gateway', async () => {
+  const devId = 'CkGjwUJL7S9F2FYyvFnh1ShgznwmoafdqD2BXZMzNnca';
+  const gateway = played((call) => (call.url.endsWith('/_plan/web/subscription')
+    ? Response.json({ status: 'none', plan: null, levels: [], plans: [] })
+    : chatStream()));
+  const store = new WebAccountStore(null);
+  store.save({ account: 'tensorpass', accessToken: 'tpp-1', refreshToken: 'tpr-1', expiresAt: Date.now() + 600_000 });
+  const account = tensorPassAccount({ ...PLAN, devId, fetch: gateway.fetch });
+  assert.equal(new URL(account.authorizeUrl(AUTHORIZE)).searchParams.get('dev_id'), devId);
+  await account.session(store, () => undefined).chat({ messages: [{ role: 'user', content: 'Hey' }] });
+  await account.plan!(store, () => undefined).subscription();
+  assert.deepEqual(gateway.calls.map((call) => call.headers.get('x-tensorpass-dev-id')), [devId, devId]);
+  const without = tensorPassAccount({ ...PLAN, fetch: gateway.fetch });
+  assert.equal(new URL(without.authorizeUrl(AUTHORIZE)).searchParams.has('dev_id'), false);
+});

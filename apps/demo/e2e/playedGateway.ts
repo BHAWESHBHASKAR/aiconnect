@@ -9,7 +9,7 @@ export const SITE_KEY = 'tpk_e2eSiteKeyOfTheDemo0000';
 export const GATEWAY = 'https://plan.tensorpass.app';
 export const CORS = {
   'access-control-allow-origin': 'http://localhost:4615',
-  'access-control-allow-headers': 'authorization, content-type, http-referer, x-title',
+  'access-control-allow-headers': 'authorization, content-type, http-referer, x-title, x-tensorpass-dev-id',
   'access-control-allow-methods': 'GET, POST',
 };
 
