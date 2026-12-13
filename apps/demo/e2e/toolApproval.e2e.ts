@@ -1,8 +1,8 @@
 // Tool approval in the modules playground, the gateway played: in Ask, a search that only reads runs with no card,
 // an order shows its card with the book and runs once on Approve, and a declined order runs nothing while the model
 // explains it. In Auto, in French, the classifier blocks an order the visitor did not confirm, "Autoriser quand
-// même" runs it once and the model answers its result, and 3 blocks in a row switch the chat to Ask, whose card says
-// why.
+// même" runs it once and the model answers its result, 3 blocks in a row switch the chat to Ask, whose card says
+// why, and the visitor's approval on that card returns the chat to Auto.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -77,7 +77,7 @@ test('Ask: a read only search runs with no card, an approved order runs once, a 
   expect(orderResults).toHaveLength(1);
 });
 
-test('Auto: "Autoriser quand même" runs a blocked order once, and 3 blocks in a row switch to Ask', async ({
+test('Auto: Allow anyway runs a blocked order once, 3 blocks switch to Ask, an approval returns to Auto', async ({
   page, context,
 }) => {
   const block = { allow: false, reason: 'Vous n\'avez pas confirmé cette commande.' };
@@ -88,7 +88,9 @@ test('Auto: "Autoriser quand même" runs a blocked order once, and 3 blocks in a
     'Je cherche quatre livres': { calls: [order('a1', 'Gilead'), order('a2', 'The Hobbit'),
       order('a3', 'Project Hail Mary'), order('a4', 'The Left Hand of Darkness')] },
     'tool:a4': 'Votre commande 2 est passée.',
-  }, [block, block, block, block]);
+    'Je cherche Gilead': { calls: [order('g1', 'Gilead')] },
+    'tool:g1': 'Votre commande 3 est passée.',
+  }, [block, block, block, block, { allow: true, reason: 'Vous avez demandé cette commande.' }]);
   await playGateway(context, { active: true, script: model.script });
   await signedIn(page);
   await page.goto(`/?module=inline&lang=fr&approval=auto&siteKey=${SITE_KEY}`);
@@ -114,4 +116,10 @@ test('Auto: "Autoriser quand même" runs a blocked order once, and 3 blocks in a
   await card.getByRole('button', { name: 'Valider', exact: true }).click();
   await expect(page.locator('.aic-answer').last()).toHaveText('Votre commande 2 est passée.');
   expect(model.toolResult('a4')).toMatch(/"order":2,"title":"The Left Hand of Darkness"/);
+
+  // The approval on that card returned the chat to Auto: the next order goes to the classifier, with no card.
+  await ask(page, 'Posez votre question', 'Je cherche Gilead');
+  await expect(page.locator('.aic-answer').last()).toHaveText('Votre commande 3 est passée.');
+  expect(model.classified).toHaveLength(5);
+  await expect(page.locator('.aic-approval[data-state="pending"]')).toHaveCount(0);
 });

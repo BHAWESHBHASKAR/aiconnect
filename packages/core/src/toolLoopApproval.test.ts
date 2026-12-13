@@ -220,6 +220,18 @@ test('3 blocks in a row switch Auto to Ask, and an approval on the card switches
   assert.equal(again.classified.length, 1, 'Auto is back after the approval');
 });
 
+test('after the switch to Ask, a declined card keeps the chat in Ask', async () => {
+  const { tools } = bookshop();
+  const auto = answering({ mode: 'auto' }, ['decline', 'approve']);
+  const calls = [1, 2, 3, 4].map((n) => ({ ...ORDER, id: `o${n}` }));
+  const first = playedSession([calling(...calls), says('Not ordered.')], [BLOCK, BLOCK, BLOCK]);
+  await runConversation({ session: first.session, tools, messages: QUESTION, approval: auto.approval });
+  const next = playedSession([calling({ ...ORDER, id: 'o5' }), says('Ordered.')], [ALLOW]);
+  await runConversation({ session: next.session, tools, messages: QUESTION, approval: auto.approval });
+  assert.equal(next.classified.length, 0, 'the next call shows a card again');
+  assert.deepEqual(auto.cards.map((card) => card.fellBack), [true, true]);
+});
+
 test('20 blocks in a conversation switch Auto to Ask, even with allowed calls between them', async () => {
   const { tools } = bookshop();
   const auto = answering({ mode: 'auto' });
