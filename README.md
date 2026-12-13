@@ -244,6 +244,8 @@ const client = new AiConnect({ siteKey, devId: 'CkGjwUJL7S9F2FYyvFnh1Shgznwmoafd
 
 The Web Components take it as `dev-id` on the element or `data-dev-id` on their script tag, the WordPress plugin as its Developer ID setting, and the Shopify app embed as its Developer ID setting.
 
+The key also lists the site in Explore, the suggestions of sites of the TensorPass app's browser, by category. Creating the key asks for the site's category and a line on what its AI does, and TensorPass reads the name, the line and the icon from the site's manifest and Open Graph tags; the owner edits them at https://plan.tensorpass.app/sites. With a site key, the client sends TensorPass two beacons with `navigator.sendBeacon`, each once a page load and carrying the key and the event alone: `load` when the page builds the client, which verifies that the key runs on its domain and lists the site, and `connect` when a visitor connects an AI account, which ranks the site by the visitors who connected over the last 7 days. TensorPass counts a visitor once a day through a hash of the address and the browser under a salt of the day, which it deletes the next day.
+
 Each sign in opens in a popup from the visitor's click, with PKCE and a checked state, and comes back to the site's return page. Give the client a page that does nothing else, so the popup never loads the whole site:
 
 ```ts
