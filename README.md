@@ -234,7 +234,7 @@ npx @tensorpass/aiconnect site-key shop.example
 
 The Web Components take it as `data-site-key` on their script tag or `site-key` on the element, and the WordPress plugin as its TensorPass site key setting, under Settings, AI Connect. Coding agents get the key from TensorPass's account MCP server at https://plan.tensorpass.app/mcp.
 
-A developer who builds the integration for a client's site writes their own `devId`, the Solana or Bitcoin address their payouts go to. With it, the site earns 2.5 percent of each plan payment of a subscriber it brought, for 2 years from that subscriber's first payment, and the developer 2.5 percent for as long as the site sends that `devId`. Without it, the site earns 5 percent for 12 months. The developer reads what the address earned at https://plan.tensorpass.app/developers:
+A developer who builds the integration for a client's site writes their own `devId`, the Solana or Bitcoin address their payouts go to. With it, the site earns 2.5 percent of each plan payment of a subscriber it brought, for 2 years from that subscriber's first payment, and the developer 2.5 percent for as long as the site sends that `devId`. Without it, the site earns 5 percent for 12 months. The client sends the `devId` with the TensorPass sign in on the page and with each call to the plan's gateway, and it hands the `devId` to AI Wallet with its status, connect and chats; the wallet sends it beside the site's origin on the plan's sign in and chats. The developer reads what the address earned at https://plan.tensorpass.app/developers:
 
 ```ts
 const client = new AiConnect({ siteKey, devId: 'CkGjwUJL7S9F2FYyvFnh1ShgznwmoafdqD2BXZMzNnca' });
