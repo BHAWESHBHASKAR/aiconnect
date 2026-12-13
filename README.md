@@ -374,6 +374,40 @@ This repository is also the `tensorpass` plugin marketplace for Claude Code. Its
 
 From a shell, `claude plugin marketplace add tensorpass/aiconnect` and `claude plugin install aiconnect@tensorpass` do the same. Then ask Claude Code to add an AI chat to your site.
 
+### Tool approval
+
+Tool approval is off until a site passes `approval` to `runConversation`, `useAiChat`, a module or an element. A site that passes nothing keeps today's behaviour, where every tool the model asks for runs at once. The modes follow Claude Code's permission modes:
+
+| Mode | What happens to a call that nothing earlier settled |
+| --- | --- |
+| `ask`, the default once `approval` is set | The chat shows a card with Approve, Decline and "Always approve in this chat". A card left 10 minutes without an answer counts as declined, and Stop ends the conversation while a card waits. |
+| `auto` | One short request to the visitor's own model returns a JSON verdict. A blocked call does not run: the model reads the reason as the tool's result, and the visitor sees "Action blocked" with the reason and "Allow anyway", which runs that exact call once. 3 blocks in a row or 20 in a conversation switch the chat to Ask, an approval on the next card switches it back, and a failed or unreadable verdict counts as a block. |
+| `trust` | The call runs with no card and no classifier, for a site's internal tools. |
+
+Every mode follows the same decision order. A tool the model was not offered is refused. The site's rules come next, `{ tool, when?, effect: 'allow' | 'ask' | 'deny' }`, where the first rule that matches settles the call, `deny` holds in Trust and `ask` shows a card in Auto and Trust. A kind of call the visitor approved for the conversation runs next. A tool whose MCP server annotates it `readOnlyHint: true` runs with no card and no classifier. The mode settles what is left. `McpToolSource` keeps a tool's `title` and `annotations`, and the loop sends the model only the name, the description and the input schema.
+
+```tsx
+import { AiChatPanel } from '@tensorpass/aiconnect-react';
+
+<AiChatPanel
+  system="You help customers of this bookshop."
+  mcp="/api/mcp"
+  approval={{
+    mode: 'auto',
+    rules: [
+      { tool: 'refund_order', effect: 'ask' },
+      { tool: 'place_order', when: (args) => Number(args.total) > 100, effect: 'ask' },
+      { tool: 'delete_*', effect: 'deny' },
+    ],
+  }}
+  approvalDetails={(call) => (call.name === 'place_order' ? <OrderSummary args={call.arguments} /> : undefined)}
+/>
+```
+
+A site declares the actions it always confirms with `ask` rules. A tool flagged sensitive in its own code, as `sensitive: true` or `sensitive: (input) => boolean`, maps onto `{ tool, effect: 'ask' }` or `{ tool, when: sensitive, effect: 'ask' }`. `CONFIRMED_ACTIONS` in `@tensorpass/aiconnect/approval` lists the kinds of action the SDK advises a site to confirm, and the Auto classifier blocks them unless the visitor asked for exactly that call: an action that spends money or creates a charge, one that sends a message or an email to someone other than the visitor, a deletion, a change of permissions, team, account or settings, a public post, and anything that cannot be undone. With `approval` set, the SDK also adds a short block to the site's instructions. It tells the model to state in one sentence what it is about to do and why before a call that changes data, to ask which item the visitor means when several match, and to call a declined, expired or blocked action again only when the visitor asks.
+
+The classifier reads what Claude Code's classifier reads: the visitor's messages, the earlier calls whose tools are not read only, the site's `system` prompt, and the proposed call with its tool's description and annotations. The tools' results and the model's own text stay out of it, so text planted in a result cannot argue a call through. It runs on the visitor's account and adds one round trip before each call it judges. `useAiChat` gives each `ToolActivity` an `approval` (`pending`, `approved`, `declined`, `blocked` or `expired`, with the classifier's `reason` for a block), a `decide(answer)` while its card waits and an `allowAnyway()` on a blocked call of the last turn, so a site with its own interface draws the card itself. The Web Components take the mode as `approval="ask"`, `"auto"` or `"trust"`, and a whole policy with rules through the element's `approval` property. The approval runs in the visitor's page, and your MCP server still checks the visitor's rights on each call. The [tool approval guide](https://tensorpass.app/docs/guides/tool-approval) compares these choices with the approval of other agent SDKs.
+
 ## Interface modules
 
 The interface modules are ready made AI interfaces that connect to the visitor's wallet and to your MCP tools.
@@ -401,6 +435,8 @@ While a module takes the whole screen, Back on an Android phone closes it and le
 | `toolLabels` | A plain name per tool, shown while it runs. |
 | `guards` | Your values for the guards: internal names, allowed hosts, the safe answer. |
 | `toolImages` | On unless `false`: the images your tools return reach a model that reads them. The Web Components take `tool-images="false"`. See [Images in tool results](#images-in-tool-results). |
+| `approval` | Tool approval: `'ask'`, `'auto'`, `'trust'` or a policy with rules. Off when left out. See [Tool approval](#tool-approval). |
+| `approvalDetails` | What a call that waits for the visitor will do, drawn from your data. The card shows the call's arguments as labelled fields without it. |
 | `renderToolResults` | Your own cards for a turn's tool results. Its second argument holds every file the visitor added so far. |
 | `credit` | The TensorPass mark and the line "AI features powered by TensorPass" under the question box, in the page's language, linked to TensorPass with your host as the source. `{ href }` points the link at your own page. Inside the TensorPass app, where the visitor already is, it is left out. |
 | `footer` | Your own line under the question box, such as a privacy note, drawn before the credit. Nothing is drawn without it. |
