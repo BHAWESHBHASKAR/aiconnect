@@ -1,8 +1,17 @@
 // The site's side of AI Connect: the connection to the visitor's AI through the AI Wallet or, without it,
 // through an account the visitor signs in to on the page, the conversation loop that runs the site's tools
 // under the chat's guards, the site's tools read from its MCP server, and the `fetch` that lets the AI SDK a
-// site already uses answer through the same connection.
+// site already uses answer through the same connection. Tool approval has its own entry, `./approval`, and its
+// main pieces are here too.
 
+export {
+  APPROVAL_INSTRUCTIONS, approvalPolicyOf, CONFIRMED_ACTIONS, createApprovalMemory, decideApproval,
+  DEFAULT_APPROVAL_TIMEOUT_MS,
+} from './approval/index.ts';
+export type {
+  ApprovalAnswer, ApprovalDecision, ApprovalEffect, ApprovalMemory, ApprovalMode, ApprovalPolicy, ApprovalRequest,
+  ApprovalRule, ApprovalSetting, ApprovalStatus, ApprovalUpdate, ConfirmedAction, ConversationApproval,
+} from './approval/index.ts';
 export type { AttachmentPolicy } from './attachments/attachmentPolicy.ts';
 export {
   attachedText, contentParts, dataUrl, decodeBase64Text, encodeBase64Text, fileText, inlineData, isTextFile, PDF_TYPE,

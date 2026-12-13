@@ -1,0 +1,131 @@
+// The approval gate the conversation loop runs between refusing a call it cannot run and running it. It takes the
+// decision of the pure decision order and carries it out: a card the visitor answers within the policy's delay, the
+// Auto classifier, or a refusal. A call that does not run gives the model a tool error that says why, so the model
+// can explain it to the visitor or take another way. Stop rejects a card that waits, and the conversation ends.
+
+import { toolError } from '../toolError.ts';
+import type { ChatMessage, ProviderSession, ToolCall, ToolDefinition } from '../types.ts';
+import { untilStopped } from '../untilStopped.ts';
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from './approvalPolicy.ts';
+import type {
+  ApprovalAnswer, ApprovalPolicy, ApprovalRequest, ApprovalStatus, ApprovalUpdate,
+} from './approvalPolicy.ts';
+import { createApprovalMemory, noteApproval, noteBlock } from './approvalMemory.ts';
+import type { ApprovalMemory } from './approvalMemory.ts';
+import { classifierInput, classifyCall } from './classifier.ts';
+import { decideApproval } from './decideApproval.ts';
+
+// What a conversation with approval takes. `ask` shows the card and resolves with the visitor's answer; the gate
+// enforces the delay and Stop, so a card left open is no concern of the interface. `onUpdate` tells the interface
+// how a call that did not simply run was settled. The memory is the conversation's: a chat keeps one from question
+// to question, and a run without it starts a fresh one.
+export interface ConversationApproval {
+  policy: ApprovalPolicy;
+  ask: (request: ApprovalRequest) => Promise<ApprovalAnswer>;
+  onUpdate?: (call: ToolCall, update: ApprovalUpdate & { status: Exclude<ApprovalStatus, 'pending'> }) => void;
+  memory?: ApprovalMemory;
+}
+
+export interface GateContext {
+  approval: ConversationApproval;
+  memory: ApprovalMemory;
+  session: ProviderSession;
+  // The conversation so far as the site gave it and as the run added to it, without the SDK's approval instructions.
+  messages: ChatMessage[];
+  offered: ToolDefinition[];
+  signal?: AbortSignal;
+}
+
+const MINUTE = 60_000;
+
+export const DENIED = toolError('this site does not allow this action, so it did not run');
+export const DECLINED = toolError(
+  'the visitor declined this action, so it did not run. Call it again only if the visitor asks you to.',
+);
+
+export function expired(timeoutMs: number): string {
+  const minutes = Math.max(1, Math.round(timeoutMs / MINUTE));
+  const delay = `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  return toolError(`the visitor did not answer the approval card within ${delay}, so the action did not run. Call it `
+    + 'again only if the visitor asks you to.');
+}
+
+export function blocked(reason: string): string {
+  return toolError(`a safety check blocked this action, so it did not run. ${reason} Take another way, or ask the `
+    + 'visitor to confirm exactly this action.');
+}
+
+// The conversation's memory of its approvals: the one the site keeps, or a fresh one for a run alone.
+export function memoryOf(approval: ConversationApproval): ApprovalMemory {
+  return approval.memory ?? createApprovalMemory();
+}
+
+// The policy as it applies now: Auto runs as Ask once the classifier blocked too often.
+function policyNow({ policy }: ConversationApproval, memory: ApprovalMemory): ApprovalPolicy {
+  return policy.mode === 'auto' && memory.fellBack ? { ...policy, mode: 'ask' } : policy;
+}
+
+// The visitor's answer, `expired` once the delay passes, or Stop's reason as soon as the visitor stops.
+async function answerWithin(answer: Promise<ApprovalAnswer>, timeoutMs: number, signal?: AbortSignal) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<'expired'>((resolve) => {
+    timer = setTimeout(() => resolve('expired'), timeoutMs);
+  });
+  try {
+    return await untilStopped(Promise.race([answer, expiry]), signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function askVisitor(context: GateContext, request: ApprovalRequest): Promise<string | null> {
+  const { approval, memory } = context;
+  const timeoutMs = approval.policy.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
+  const answer = await answerWithin(approval.ask(request), timeoutMs, context.signal);
+  if (answer === 'expired') {
+    approval.onUpdate?.(request.call, { status: 'expired' });
+    return expired(timeoutMs);
+  }
+  if (answer === 'decline') {
+    approval.onUpdate?.(request.call, { status: 'declined' });
+    return DECLINED;
+  }
+  if (answer === 'approveKind' && request.reason === 'mode') {
+    memory.approvedKinds.add(request.call.name);
+  }
+  noteApproval(memory);
+  approval.onUpdate?.(request.call, { status: 'approved' });
+  return null;
+}
+
+async function classify(context: GateContext, call: ToolCall, tool: ToolDefinition): Promise<string | null> {
+  const input = classifierInput(context.messages, context.offered, call, tool);
+  const verdict = await classifyCall(context.session, input, context.signal);
+  if (verdict.allow) {
+    noteApproval(context.memory);
+    return null;
+  }
+  noteBlock(context.memory);
+  context.approval.onUpdate?.(call, { status: 'blocked', reason: verdict.reason });
+  return blocked(verdict.reason);
+}
+
+// The tool error that takes the place of the call's run, or null when the call may run.
+export async function gateToolCall(context: GateContext, call: ToolCall): Promise<string | null> {
+  const { memory } = context;
+  const tool = context.offered.find((definition) => definition.name === call.name);
+  const policy = policyNow(context.approval, memory);
+  const decision = decideApproval({ call, tool, policy, approvedKinds: memory.approvedKinds });
+  if (decision.verdict === 'run') {
+    return null;
+  }
+  if (decision.verdict === 'deny' || !tool) {
+    return DENIED;
+  }
+  if (decision.verdict === 'classify') {
+    return classify(context, call, tool);
+  }
+  const reason = decision.reason === 'rule' ? 'rule' : 'mode';
+  const fellBack = reason === 'mode' && memory.fellBack;
+  return askVisitor(context, { call, tool, reason, fellBack, signal: context.signal });
+}

@@ -34,6 +34,10 @@
       "types": "./dist/guards/index.d.ts",
       "default": "./dist/guards/index.js"
     },
+    "./approval": {
+      "types": "./dist/approval/index.d.ts",
+      "default": "./dist/approval/index.js"
+    },
     "./mcp": {
       "types": "./dist/mcpToolSource.d.ts",
       "default": "./dist/mcpToolSource.js"
