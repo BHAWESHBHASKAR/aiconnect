@@ -15,7 +15,7 @@
 // site's own.
 
 import { answerPiece } from './answerSteps.ts';
-import { gateToolCall, memoryOf } from './approval/approvalGate.ts';
+import { DENIED, gateToolCall, memoryOf } from './approval/approvalGate.ts';
 import type { ConversationApproval } from './approval/approvalGate.ts';
 import { withApprovalInstructions } from './approval/approvalInstructions.ts';
 import { noteApproval } from './approval/approvalMemory.ts';
@@ -261,7 +261,15 @@ async function approvalRefusal(
     approval: options.approval, memory: approvalMemory, session: options.session, offered: tools.definitions,
     messages: [...options.messages, ...run.added, ...results], signal: run.signal,
   }, call);
-  return content === null ? null : { role: 'tool', toolCallId: call.id, name: call.name, content };
+  if (content === null) {
+    return null;
+  }
+  // A call the visitor saw on a card or as a block opens a paragraph, as the page opens one on its update. A call a
+  // rule denied stays out of the page, as a call to a tool not offered does.
+  if (content !== DENIED) {
+    run.watch?.toolCalled();
+  }
+  return { role: 'tool', toolCallId: call.id, name: call.name, content };
 }
 
 // Answers every call of one model answer, so each call keeps its result in the conversation. A stopped

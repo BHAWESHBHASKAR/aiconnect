@@ -17,14 +17,18 @@ import { decideApproval } from './decideApproval.ts';
 
 // What a conversation with approval takes. `ask` shows the card and resolves with the visitor's answer; the gate
 // enforces the delay and Stop, so a card left open is no concern of the interface. `onUpdate` tells the interface
-// how a call that did not simply run was settled. The memory is the conversation's: a chat keeps one from question
-// to question, and a run without it starts a fresh one.
+// how a call that did not simply run was settled, with the tool it calls; the model's text after a declined, expired
+// or blocked call opens a paragraph, as after a call that ran. The memory is the conversation's: a chat
+// keeps one from question to question, and a run without it starts a fresh one.
 export interface ConversationApproval {
   policy: ApprovalPolicy;
   ask: (request: ApprovalRequest) => Promise<ApprovalAnswer>;
-  onUpdate?: (call: ToolCall, update: ApprovalUpdate & { status: Exclude<ApprovalStatus, 'pending'> }) => void;
+  onUpdate?: (call: ToolCall, update: SettledUpdate, tool: ToolDefinition) => void;
   memory?: ApprovalMemory;
 }
+
+// An update once the call is settled: a card that waits is the business of `ask`.
+export type SettledUpdate = ApprovalUpdate & { status: Exclude<ApprovalStatus, 'pending'> };
 
 export interface GateContext {
   approval: ConversationApproval;
@@ -83,18 +87,18 @@ async function askVisitor(context: GateContext, request: ApprovalRequest): Promi
   const timeoutMs = approval.policy.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
   const answer = await answerWithin(approval.ask(request), timeoutMs, context.signal);
   if (answer === 'expired') {
-    approval.onUpdate?.(request.call, { status: 'expired' });
+    approval.onUpdate?.(request.call, { status: 'expired' }, request.tool);
     return expired(timeoutMs);
   }
   if (answer === 'decline') {
-    approval.onUpdate?.(request.call, { status: 'declined' });
+    approval.onUpdate?.(request.call, { status: 'declined' }, request.tool);
     return DECLINED;
   }
   if (answer === 'approveKind' && request.reason === 'mode') {
     memory.approvedKinds.add(request.call.name);
   }
   noteApproval(memory);
-  approval.onUpdate?.(request.call, { status: 'approved' });
+  approval.onUpdate?.(request.call, { status: 'approved' }, request.tool);
   return null;
 }
 
@@ -106,7 +110,7 @@ async function classify(context: GateContext, call: ToolCall, tool: ToolDefiniti
     return null;
   }
   noteBlock(context.memory);
-  context.approval.onUpdate?.(call, { status: 'blocked', reason: verdict.reason });
+  context.approval.onUpdate?.(call, { status: 'blocked', reason: verdict.reason }, tool);
   return blocked(verdict.reason);
 }
 
