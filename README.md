@@ -335,6 +335,15 @@ The tool loop of `useAiChat` and `runConversation` calls the tools the model ask
 
 A site built in GoHighLevel, Webflow, Wix, Squarespace or Framer takes the script and the chat as pasted code, and has no way to serve `/api/mcp` on its own domain. Point `mcp` at a server on another origin. That server answers the browser's preflight with 204, `Access-Control-Allow-Origin` set to the site or to `*`, `POST` as the method, the request headers the preflight names and an `Access-Control-Max-Age`, and it exposes `mcp-session-id`. The client sends `mcp-method` and `mcp-name` since the MCP revision of 28 July 2026, so a fixed list of headers that leaves them out blocks its first request. The MCP specification asks a server to answer 403 to a request whose `Origin` it does not allow. A server behind OAuth also allows `authorization` and exposes `www-authenticate`. The [web components example](examples/web-components) does all this when `ALLOWED_ORIGIN` names the site.
 
+### Let apps find your MCP server
+
+The TensorPass app's browser finds the MCP server of a page it opens, offers its tools to the user's agents, and runs them from the page with the user's approval, so a site that never added the SDK gets an AI that acts on it. A site publishes its server in one of two ways, which the app reads in this order:
+
+1. A `<link rel="mcp" href="/mcp/server-card">` in the page, whose address serves the server's [Server Card](https://github.com/modelcontextprotocol/experimental-ext-server-card).
+2. An AI Catalog at `/.well-known/ai-catalog.json`, the domain wide discovery of MCP Server Cards ([SEP-2127](https://modelcontextprotocol.io/seps/2127-mcp-server-cards), with the status Final on 13 December 2026). Its entry of type `application/mcp-server-card+json` links the card by `url` or holds it in `data`.
+
+The card names the server and lists a `remotes` entry of type `streamable-http` with the endpoint's full address. `discoverMcpServer({ origin, links, fetch })` reads both ways and returns the first endpoint a client can open with nothing to fill in, and `serverOfCard` and `cardEntriesOf` read one document. The [discovery guide](https://tensorpass.app/docs/guides/app-discovery) gives the documents to publish.
+
 ### Images in tool results
 
 A tool's images reach the visitor's model when four things hold: the site leaves them on, the wallet or the web account takes them in a tool result (`toolImages` in the connection state), the model reads images (`reads.image`), and the image fits the request's budget. The modules and `useAiChat` turn them on by default. A site turns them off with `toolImages={false}` on a module, `tool-images="false"` on a Web Component, or `toolImages: false` in `useAiChat`. The guards read text only, so words written inside an image from a third party MCP server, such as an instruction, reach the model unchecked: a site whose tools return images it does not produce turns them off. A headless site passes `toolImages: takesToolImages(client.state)` to `runConversation`, and its `ToolSource` reads `options.images` in `callTool` to know it may answer with image parts.
