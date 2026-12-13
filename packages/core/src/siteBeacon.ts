@@ -2,7 +2,7 @@
 // once the page built its client, which shows the key runs on the key's own domain and lists the site, and
 // `connect` once a visitor connected an AI account, which ranks the site among the others. Each is sent once a
 // page load at most, with `navigator.sendBeacon`, and carries the key and the event alone. TensorPass reads the
-// page's origin from the browser and counts a visitor once a day through a hash of the address and the browser
+// page's origin from the browser and counts a visitor once a day through a hash of the key and the address
 // under a salt of the day, which it deletes the next day. A site without a site key sends nothing.
 
 import { PLAN_GATEWAY } from './webAccounts/tensorPassAccount.ts';
